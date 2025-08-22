@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Yêu Mai Uyên Lắm Á</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #000;
+      overflow: hidden;
+      height: 100%;
+    }
+
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Dòng chữ ở giữa */
+    .center-text {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      color: #f7a8b8;
+      font-size: 25px;
+      font-family: 'Pacifico', cursive, sans-serif;
+      text-shadow: 0 0 15px rgba(247,168,184,0.8);
+      z-index: 10000;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .heart {
+      width: 10px;
+      height: 10px;
+      position: fixed;
+      background: #f7a8b8; /* hồng pastel */
+      transform: rotate(45deg);
+      z-index: 9999;
+      pointer-events: none;
+    }
+
+    .heart:after,
+    .heart:before {
+      content: '';
+      width: inherit;
+      height: inherit;
+      background: inherit;
+      border-radius: 50%;
+      position: fixed;
+    }
+
+    .heart:before {
+      left: -5px;
+    }
+
+    .heart:after {
+      top: -5px;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="pinkboard"></canvas>
+
+  <!-- Dòng chữ ở giữa -->
+  <div class="center-text">
+    Yêu Uyên Nhiều Lắm 💖
+  </div>
+
+  <script>
+    // Hiệu ứng trái tim tự bay
+    var settings = {
+      particles: { length: 500, duration: 2, velocity: 100, effect: -0.75, size: 30 }
+    };
+
+    var Point = function (x, y) { this.x = x || 0; this.y = y || 0; };
+    Point.prototype.clone = function () { return new Point(this.x, this.y); };
+    Point.prototype.length = function (length) {
+      if (typeof length == "undefined")
+        return Math.sqrt(this.x * this.x + this.y * this.y);
+      this.normalize();
+      this.x *= length;
+      this.y *= length;
+      return this;
+    };
+    Point.prototype.normalize = function () {
+      var length = this.length();
+      this.x /= length;
+      this.y /= length;
+      return this;
+    };
+
+    var Particle = function () {
+      this.position = new Point();
+      this.velocity = new Point();
+      this.acceleration = new Point();
+      this.age = 0;
+    };
+    Particle.prototype.initialize = function (x, y, dx, dy) {
+      this.position.x = x;
+      this.position.y = y;
+      this.velocity.x = dx;
+      this.velocity.y = dy;
+      this.acceleration.x = dx * settings.particles.effect;
+      this.acceleration.y = dy * settings.particles.effect;
+      this.age = 0;
+    };
+    Particle.prototype.update = function (deltaTime) {
+      this.position.x += this.velocity.x * deltaTime;
+      this.position.y += this.velocity.y * deltaTime;
+      this.velocity.x += this.acceleration.x * deltaTime;
+      this.velocity.y += this.acceleration.y * deltaTime;
+      this.age += deltaTime;
+    };
+    Particle.prototype.draw = function (context, image) {
+      function ease(t) { return (--t) * t * t + 1; }
+      var size = image.width * ease(this.age / settings.particles.duration);
+      context.globalAlpha = 1 - this.age / settings.particles.duration;
+      context.drawImage(image, this.position.x - size / 2, this.position.y - size / 2, size, size);
+    };
+
+    var ParticlePool = function (length) {
+      this.particles = new Array(length);
+      for (var i = 0; i < this.particles.length; i++) this.particles[i] = new Particle();
+      this.firstActive = 0;
+      this.firstFree = 0;
+      this.duration = settings.particles.duration;
+    };
+    ParticlePool.prototype.add = function (x, y, dx, dy) {
+      this.particles[this.firstFree].initialize(x, y, dx, dy);
+      this.firstFree = (this.firstFree + 1) % this.particles.length;
+      if (this.firstFree === this.firstActive)
+        this.firstActive = (this.firstActive + 1) % this.particles.length;
+    };
+    ParticlePool.prototype.update = function (deltaTime) {
+      if (this.firstActive < this.firstFree) {
+        for (var i = this.firstActive; i < this.firstFree; i++)
+          this.particles[i].update(deltaTime);
+      } else {
+        for (var i = this.firstActive; i < this.particles.length; i++)
+          this.particles[i].update(deltaTime);
+        for (var i = 0; i < this.firstFree; i++)
+          this.particles[i].update(deltaTime);
+      }
+      while (this.particles[this.firstActive].age >= this.duration && this.firstActive !== this.firstFree) {
+        this.firstActive = (this.firstActive + 1) % this.particles.length;
+      }
+    };
+    ParticlePool.prototype.draw = function (context, image) {
+      if (this.firstActive < this.firstFree) {
+        for (var i = this.firstActive; i < this.firstFree; i++)
+          this.particles[i].draw(context, image);
+      } else {
+        for (var i = this.firstActive; i < this.particles.length; i++)
+          this.particles[i].draw(context, image);
+        for (var i = 0; i < this.firstFree; i++)
+          this.particles[i].draw(context, image);
+      }
+    };
+
+    (function (canvas) {
+      var context = canvas.getContext("2d"),
+        particles = new ParticlePool(settings.particles.length),
+        particleRate = settings.particles.length / settings.particles.duration,
+        time;
+
+      function pointOnHeart(t) {
+        return new Point(
+          160 * Math.pow(Math.sin(t), 3),
+          130 * Math.cos(t) - 50 * Math.cos(2 * t) - 20 * Math.cos(3 * t) - 10 * Math.cos(4 * t) + 25
+        );
+      }
+
+      var image = (function () {
+        var canvas = document.createElement("canvas"),
+          context = canvas.getContext("2d");
+        canvas.width = settings.particles.size;
+        canvas.height = settings.particles.size;
+        function to(t) {
+          var point = pointOnHeart(t);
+          point.x = settings.particles.size / 2 + point.x * settings.particles.size / 350;
+          point.y = settings.particles.size / 2 - point.y * settings.particles.size / 350;
+          return point;
+        }
+        context.beginPath();
+        var t = -Math.PI;
+        var point = to(t);
+        context.moveTo(point.x, point.y);
+        while (t < Math.PI) {
+          t += 0.01;
+          point = to(t);
+          context.lineTo(point.x, point.y);
+        }
+        context.closePath();
+        context.fillStyle = '#f7a8b8'; // hồng pastel
+        context.fill();
+        var image = new Image();
+        image.src = canvas.toDataURL();
+        return image;
+      })();
+
+      function render() {
+        requestAnimationFrame(render);
+        var newTime = new Date().getTime() / 1000,
+          deltaTime = newTime - (time || newTime);
+        time = newTime;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        var amount = particleRate * deltaTime;
+        for (var i = 0; i < amount; i++) {
+          var pos = pointOnHeart(Math.PI - 2 * Math.PI * Math.random());
+          var dir = pos.clone().length(settings.particles.velocity);
+          particles.add(canvas.width / 2 + pos.x, canvas.height / 2 - pos.y, dir.x, -dir.y);
+        }
+        particles.update(deltaTime);
+        particles.draw(context, image);
+      }
+
+      function onResize() {
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+      }
+      window.onresize = onResize;
+
+      setTimeout(function () {
+        onResize();
+        render();
+      }, 10);
+    })(document.getElementById("pinkboard"));
+
+    // Trái tim khi click
+    const hearts = [];
+    document.addEventListener('click', function (e) {
+      const heart = document.createElement("div");
+      heart.className = "heart";
+      heart.style.left = (e.clientX - 5) + "px";
+      heart.style.top = (e.clientY - 5) + "px";
+      document.body.appendChild(heart);
+      hearts.push({ el: heart, alpha: 1, scale: 1, y: e.clientY });
+
+      const animate = () => {
+        for (let i = 0; i < hearts.length; i++) {
+          let h = hearts[i];
+          if (h.alpha <= 0) {
+            document.body.removeChild(h.el);
+            hearts.splice(i, 1);
+            i--;
+            continue;
+          }
+          h.y -= 0.5; // Bay chậm
+          h.scale += 0.005;
+          h.alpha -= 0.01;
+          h.el.style.transform = `scale(${h.scale}) rotate(45deg)`;
+          h.el.style.opacity = h.alpha;
+          h.el.style.top = h.y + "px";
+        }
+        requestAnimationFrame(animate);
+      };
+      animate();
+    });
+  </script>
+</body>
+</html>
